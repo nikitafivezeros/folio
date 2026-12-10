@@ -1,0 +1,7 @@
+[Unit]
+Description=Recoll index of the 1 TB flash for Folio
+ConditionPathIsMountPoint=/run/media/alphanumeric/1TB
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/recollindex -c %h/.recoll

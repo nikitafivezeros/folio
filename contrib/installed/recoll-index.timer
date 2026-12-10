@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the Recoll index of the 1 TB flash
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
