@@ -10,6 +10,7 @@ cmake --build "$root/build" -j"$(nproc)"
 
 sudo install -m 755 "$root/build/folio" /usr/local/bin/folio
 install -D -m 755 "$root/bin/folio-content-search" "$HOME/.local/bin/folio-content-search"
+install -D -m 755 "$root/bin/folio-doc-preview" "$HOME/.local/bin/folio-doc-preview"
 install -D -m 755 "$root/bin/recoll-docx2txt" "$HOME/.local/bin/recoll-docx2txt"
 
 install -d "$HOME/.local/share/applications" "$HOME/.local/share/dbus-1/services" "$HOME/.local/share/folio/plugins"

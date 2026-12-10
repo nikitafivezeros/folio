@@ -50,8 +50,13 @@ Rectangle {
     readonly property string kind: (info.path === item.path && info.kind) || item.kind || ""
     readonly property bool invalidLink: hasItem && (kind === "broken" || kind === "loop" || kind === "unreadable")
     readonly property bool isDir: hasItem && (kind === "folder" || (!kind && !!item.isDir))
-    // Text files show their opening lines in a frame, archives the names inside.
-    readonly property bool listed: hasItem && !invalidLink && (backend.readsAsText(kind, type) || backend.listsArchive(type))
+    // Text files and documents show their opening lines in a frame,
+    // archives the names inside.
+    readonly property bool documentListed: hasItem
+                                           && backend.readsAsDocument(kind, type, item.extension || "")
+    readonly property bool listed: hasItem && !invalidLink
+                                   && (backend.readsAsText(kind, type) || backend.listsArchive(type)
+                                       || (documentListed && (info.path !== item.path || info.documentText === true)))
     // Described once the folder's loaded has put the cursor back on its
     // item: a re-read leaves another item on the cursor's row for a moment,
     // and describing that would drop what's been read of this one.
@@ -245,7 +250,8 @@ Rectangle {
                 ImageSlot { id: slot1; slot: 1 }
             }
 
-            // Text files show their opening lines instead of a picture, archives the names inside.
+            // Text files and documents show their opening lines instead of
+            // a picture, archives the names inside.
             Rectangle {
                 anchors.fill: parent
                 visible: pane.listed

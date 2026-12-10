@@ -856,6 +856,16 @@ void Backend::describe(const QVariantMap &item, bool inTrash) {
             // Enough of the top of the file to recognize it, never the whole
             // thing: a log can be gigabytes.
             read.insert("text", Previewer::readText(path, 6000).section('\n', 0, 40));
+        } else if (const QString suffix = !extension.isEmpty() ? extension : QFileInfo(path).suffix();
+                   Previewer::readsAsDocument(resolvedKind, resolvedMime, suffix)) {
+            // Documents are unzipped and converted by the helper; it caps
+            // what it prints, and its own timeout keeps a broken file from
+            // holding up the selections behind it.
+            const QString text = Previewer::documentText(path, resolvedMime);
+            if (!text.isEmpty()) {
+                read.insert("text", text);
+                read.insert("documentText", true);
+            }
         }
         return read;
     }));

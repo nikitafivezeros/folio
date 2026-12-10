@@ -92,6 +92,16 @@ public:
     static bool listsArchive(const QString &mime);
     // Whether previews show the file's opening text lines (plain text, code, CSV/TSV).
     static bool readsAsText(const QString &kind, const QString &mime);
+    // Whether the details show a document's opening text, read by the
+    // folio-doc-preview helper: Word, OpenDocument, RTF, EPUB and their
+    // spreadsheets and presentations. PDFs keep their rendered first page.
+    static bool readsAsDocument(const QString &kind, const QString &mime,
+                                const QString &extension = {});
+    // The opening text of a supported document, or nothing when the helper
+    // is missing or could not read it. Waits on the helper, so it is called
+    // off the UI thread.
+    static QString documentText(const QString &path, const QString &mime,
+                                int limit = 14000);
     // The first `shown` names in an archive, as bsdtar lists them within
     // five seconds, or a sentence saying it couldn't. Stops early when `stop`
     // returns true (returning empty with `*ok = false`). Waits on bsdtar, so

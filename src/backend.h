@@ -125,6 +125,11 @@ public:
     Q_INVOKABLE static bool readsAsText(const QString &kind, const QString &mime) {
         return Previewer::readsAsText(kind, mime);
     }
+    // Whether the details show a document's opening text.
+    Q_INVOKABLE static bool readsAsDocument(const QString &kind, const QString &mime,
+                                            const QString &extension) {
+        return Previewer::readsAsDocument(kind, mime, extension);
+    }
     // The item to select once the folder has loaded (where we came from, or
     // what "Show in folder" asked for); empty means the first item.
     Q_INVOKABLE QString takeSelection();

@@ -13,6 +13,7 @@
 #include <QQuickWindow>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <QtConcurrent>
@@ -67,6 +68,83 @@ QString Previewer::viewerFor(const QString &mime, bool isDir, const QString &ext
 
 bool Previewer::readsAsText(const QString &kind, const QString &mime) {
     return kind == "text" || kind == "code" || mime == "text/csv" || mime == "text/tab-separated-values";
+}
+
+bool Previewer::readsAsDocument(const QString &kind, const QString &mime, const QString &extension) {
+    if (kind == "folder" || FolderModel::isInvalidLinkKind(kind)
+        || readsAsText(kind, mime) || listsArchive(mime))
+        return false;
+    // Only what folio-doc-preview can extract, so a Pages or Keynote file
+    // keeps its icon instead of showing an empty frame.
+    static const QSet<QString> extensions{
+        "doc",  "docx", "docm", "odt", "fodt", "rtf",  "epub", "fb2",
+        "xls",  "xlsx", "xlsm", "ods", "fods", "ppt",  "pptx", "pptm", "odp",
+        "fodp",
+    };
+    if (!extension.isEmpty())
+        return extensions.contains(extension.toLower());
+    static const QSet<QString> mimes{
+        "application/msword",
+        "application/vnd.ms-word",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.oasis.opendocument.text-flat-xml",
+        "application/rtf",
+        "text/rtf",
+        "application/epub+zip",
+        "application/x-fictionbook+xml",
+        "application/vnd.ms-excel",
+        "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.spreadsheet-flat-xml",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.presentation",
+        "application/vnd.oasis.opendocument.presentation-flat-xml",
+    };
+    return mimes.contains(mime);
+}
+
+QString Previewer::documentText(const QString &path, const QString &mime, int limit) {
+    static const QString helper = [] {
+        const QString fromEnvironment = qEnvironmentVariable("FOLIO_DOC_PREVIEW");
+        if (!fromEnvironment.isEmpty())
+            return fromEnvironment;
+        const QString found = QStandardPaths::findExecutable("folio-doc-preview");
+        return found.isEmpty() ? QDir::homePath() + "/.local/bin/folio-doc-preview" : found;
+    }();
+    if (!QFileInfo(helper).isExecutable())
+        return {};
+    QProcess process;
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LC_ALL", "C.UTF-8");
+    process.setProcessEnvironment(environment);
+    // No terminal or input to ask for a passphrase on; stderr is dropped so
+    // a broken document's warnings cannot fill a pipe.
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.setChildProcessModifier([] { ::setpgid(0, 0); });
+    process.start(helper, {QFileInfo(path).absoluteFilePath(), mime});
+    if (!process.waitForStarted(2000))
+        return {};
+    if (!process.waitForFinished(10000)) {
+        const qint64 pid = process.processId();
+        process.kill();
+        // The helper's own tools share its process group.
+        if (pid > 0)
+            ::kill(static_cast<pid_t>(-pid), SIGKILL);
+        process.waitForFinished(1000);
+        return {};
+    }
+    QByteArray output = process.readAllStandardOutput();
+    if (output.size() > limit * 4)
+        output.truncate(limit * 4);
+    QString text = QString::fromUtf8(output);
+    if (text.size() > limit)
+        text.truncate(limit);
+    return text.trimmed();
 }
 
 bool Previewer::listsArchive(const QString &mime) {
