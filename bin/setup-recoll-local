@@ -1,0 +1,53 @@
+#!/bin/bash
+# Point Recoll at the removable flash and make DOCX extraction use
+# docx2txt, then build the first index. Run it once; the search helper
+# refreshes the index itself afterwards.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+flash="${FOLIO_FLASH:-/run/media/alphanumeric/1TB}"
+conf="$HOME/.recoll"
+
+command -v recollindex >/dev/null || { echo "Install recoll first: pacman -S recoll docx2txt" >&2; exit 1; }
+command -v docx2txt >/dev/null || { echo "Install docx2txt first: pacman -S docx2txt" >&2; exit 1; }
+
+install -d "$conf"
+if [ ! -f "$conf/recoll.conf" ]; then
+  printf '# Folio content search: index the removable 1 TB flash in place.\ntopdirs = %s\nindexstemminglanguages = russian english\nskippedPaths = %s/.Trash-1000\n' "$flash" "$flash" > "$conf/recoll.conf"
+fi
+
+install -D -m 755 "$root/bin/recoll-docx2txt" "$HOME/.local/bin/recoll-docx2txt"
+
+if [ ! -f "$conf/mimeconf" ]; then
+  cp /usr/share/recoll/examples/mimeconf "$conf/mimeconf"
+  python3 - "$conf/mimeconf" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+key = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+out, i = [], 0
+replaced = False
+while i < len(lines):
+    if not replaced and lines[i].startswith(key + " ="):
+        out.append(key + " = \\\n")
+        out.append(" exec /home/REPLACE_ME/.local/bin/recoll-docx2txt;mimetype=text/plain\n")
+        i += 1
+        while i < len(lines) and lines[i].startswith(" "):
+            i += 1
+        replaced = True
+        continue
+    out.append(lines[i])
+    i += 1
+p.write_text("".join(out), encoding="utf-8")
+PY
+  python3 - "$conf/mimeconf" <<'PY'
+import os, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace("/home/REPLACE_ME/", os.path.expanduser("~") + "/"), encoding="utf-8")
+PY
+fi
+
+recollindex -c "$conf"
+echo "Recoll index built for $flash. Folio will search it with /."

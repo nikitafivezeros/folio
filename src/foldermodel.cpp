@@ -20,6 +20,7 @@
 #include <QMimeDatabase>
 #include <QLockFile>
 #include <QMutex>
+#include <QProcess>
 #include <QPair>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -2331,6 +2332,82 @@ int FolderModel::indexOf(const QString &name) const {
     return -1;
 }
 
+std::optional<QVector<FolderModel::Entry>> FolderModel::contentSearch(
+    const QString &root, const QString &query, bool showHidden, const QString &sort,
+    const std::function<bool()> &stop, int limit, const QLocale &locale, const QStringList &filter,
+    bool foldersFirst) {
+    // A local indexer, not Folio, reads the files: Recoll's index (or another
+    // helper printing NUL-separated paths) searches their contents. Without
+    // one, the caller keeps Folio's own name search.
+    QString program = qEnvironmentVariable("FOLIO_CONTENT_SEARCH");
+    if (program.isEmpty()) {
+        program = QStandardPaths::findExecutable("folio-content-search");
+        if (program.isEmpty()) {
+            const QString local = QDir::homePath() + "/.local/bin/folio-content-search";
+            if (QFileInfo(local).isExecutable())
+                program = local;
+        }
+    }
+    if (program.isEmpty())
+        return std::nullopt;
+
+    QProcess process;
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("FOLIO_PATH", root);
+    environment.insert("FOLIO_QUERY", query);
+    environment.insert("FOLIO_LIMIT", QString::number(limit));
+    process.setProcessEnvironment(environment);
+    process.setProgram(program);
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.start();
+    if (!process.waitForStarted(2000))
+        return std::nullopt;
+    if (!process.waitForFinished(20000)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return std::nullopt;
+    }
+    // Exit 2 is the helper saying it has no index or indexer: fall back to
+    // names rather than claiming the search found nothing.
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return std::nullopt;
+
+    const QByteArray output = process.readAllStandardOutput();
+    QVector<Entry> entries;
+    if (output.isEmpty())
+        return entries;
+    QSet<QString> seen;
+    QMimeDatabase mimes;
+    const CompiledFilter compiledFilter(filter);
+    const QString cleanRoot = QDir::cleanPath(root);
+    const QString prefix = cleanRoot.endsWith(QLatin1Char('/')) ? cleanRoot : cleanRoot + QLatin1Char('/');
+    for (const QByteArray &raw : output.split('\0')) {
+        if (raw.isEmpty())
+            continue;
+        if (stop && stop())
+            return {};
+        const QString path = QFile::decodeName(raw);
+        if (!path.startsWith(prefix))
+            continue;
+        const QFileInfo info(path);
+        if (!info.exists() || !info.isFile())
+            continue;
+        if (!showHidden && info.isHidden())
+            continue;
+        Entry entry = entryFor(info, mimes);
+        if (!compiledFilter.matches(entry))
+            continue;
+        if (seen.contains(entry.path))
+            continue;
+        seen.insert(entry.path);
+        entries.push_back(std::move(entry));
+        if (entries.size() >= limit)
+            break;
+    }
+    sortEntries(entries, sort, locale, foldersFirst);
+    return entries;
+}
+
 void FolderModel::searchHere(quint64 generation) {
     const QString path = m_path, query = m_query, sort = m_sort;
     const bool showHidden = m_showHidden;
@@ -2379,6 +2456,16 @@ void FolderModel::searchHere(quint64 generation) {
         countFolders(generation, std::exchange(m_recountAll, false));
     });
     watcher->setFuture(QtConcurrent::run(&FolderModel::listingPool(), [path, query, showHidden, sort, foldersFirst, filter, locale, latest, generation](QPromise<QVector<Entry>> &promise) {
+        // A content index answers the query; its own `ext:` syntax is
+        // Folio's, so those queries stay with the name search.
+        if (!query.contains(QLatin1String("ext:"), Qt::CaseInsensitive)) {
+            if (auto contents = contentSearch(path, query, showHidden, sort,
+                                              [&] { return *latest != generation; }, 1000, locale, filter, foldersFirst)) {
+                if (!contents->isEmpty())
+                    promise.addResult(*contents);
+                return;
+            }
+        }
         search(path, query, showHidden, sort, [&] { return *latest != generation; }, 1000, locale, filter,
                [&](const QVector<Entry> &found) { promise.addResult(found); }, foldersFirst);
     }));

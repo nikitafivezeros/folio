@@ -244,6 +244,13 @@ public:
                                  const QLocale &locale = QLocale(), const QStringList &filter = {},
                                  const std::function<void(const QVector<Entry> &)> &found = {},
                                  bool foldersFirst = false);
+    // Files under `root` whose contents match `query`, found by the external
+    // folio-content-search helper (Recoll). Null when no helper is available,
+    // so the caller can fall back to a name search; empty when it answered.
+    static std::optional<QVector<Entry>> contentSearch(const QString &root, const QString &query, bool showHidden,
+                                                       const QString &sort, const std::function<bool()> &stop,
+                                                       int limit, const QLocale &locale, const QStringList &filter,
+                                                       bool foldersFirst);
 
 signals:
     void pathChanged();

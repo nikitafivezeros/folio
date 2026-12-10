@@ -1,10 +1,39 @@
-# Paperless full-text search in Files
+# Full-text search in Files
 
-This branch adds a plugin view search to Folio, so a view can ask its own
-server for matches instead of Folio matching only the names of the items it
-already lists. The first user is Paperless-ngx: the Paperless view sends the
-query to Paperless's OCR index, so a document is found by words in its text
-even when the file name doesn't contain them.
+This branch adds two ways to search file contents in Folio:
+
+- **Any folder:** a `/` search calls the local `folio-content-search` helper,
+  which answers from a Recoll index of the folder's tree. From the root of
+  the 1 TB flash, a query finds a DOCX in any nested folder by words in its
+  text, not just its name. Without an index/helper, Folio keeps its own name
+  search.
+- **Paperless view:** a plugin view can ask its own server for matches
+  instead of Folio matching the names it already lists. The Paperless plugin
+  sends the query to Paperless's OCR index; a document is found by words in
+  its text even when the file name doesn't contain them.
+
+## Local content search
+
+Install Recoll and its DOCX helper, then point Recoll at the flash and build
+the first index:
+
+```sh
+sudo pacman -S recoll docx2txt
+bin/setup-recoll-local            # FOLIO_FLASH=/path for another mount
+```
+
+`bin/setup-recoll-local` writes `~/.recoll/recoll.conf`, installs the
+`recoll-docx2txt` filter (the stock DOCX extractor misses text in boxes and
+some tables), overrides the DOCX handler in `~/.recoll/mimeconf`, and runs
+`recollindex`. The search helper runs an incremental `recollindex` itself
+when the index is older than two minutes, so no standing timer is needed.
+`contrib/installed/recoll-index.*` are optional if you prefer a scheduled
+refresh.
+
+The helper is installed to `~/.local/bin/folio-content-search`; Folio finds
+it through PATH (with an absolute fallback). It prints NUL-separated paths
+and exits 2 when there is no usable index, which makes Folio fall back to
+its name search.
 
 ## What changed
 

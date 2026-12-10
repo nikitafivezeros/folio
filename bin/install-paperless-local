@@ -9,6 +9,8 @@ cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build "$root/build" -j"$(nproc)"
 
 sudo install -m 755 "$root/build/folio" /usr/local/bin/folio
+install -D -m 755 "$root/bin/folio-content-search" "$HOME/.local/bin/folio-content-search"
+install -D -m 755 "$root/bin/recoll-docx2txt" "$HOME/.local/bin/recoll-docx2txt"
 
 install -d "$HOME/.local/share/applications" "$HOME/.local/share/dbus-1/services" "$HOME/.local/share/folio/plugins"
 install -m 644 "$root/contrib/installed/folio.desktop" "$HOME/.local/share/applications/folio.desktop"
@@ -16,6 +18,10 @@ install -m 644 "$root/contrib/installed/org.freedesktop.FileManager1.service" \
   "$HOME/.local/share/dbus-1/services/org.freedesktop.FileManager1.service"
 install -m 644 "$root/contrib/installed/org.freedesktop.impl.portal.desktop.folio.service" \
   "$HOME/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.folio.service"
+
+# The search helper refreshes Recoll's index itself; no standing timer is
+# installed. contrib/installed/recoll-index.* are optional for people who
+# prefer a scheduled refresh.
 
 if [ ! -d "$HOME/.local/share/folio/plugins/paperless" ]; then
   cp -a "$root/contrib/folio-paperless" "$HOME/.local/share/folio/plugins/paperless"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Recoll external filter: docx2txt reads all of a DOCX's text, including
+# text boxes, unlike the stock XSLT body-only extractor.
+exec docx2txt "$1" -
