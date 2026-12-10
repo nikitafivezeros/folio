@@ -47,7 +47,7 @@ Rectangle {
             [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
             [qsTr("Go home"), [["Alt", "Home"]]],
             [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
-            [qsTr("Show only what matches, as you type"), [["~" + qsTr("type a name")]]],
+            [qsTr("Filter by name; a longer word searches below"), [["~" + qsTr("type a name")]]],
             [qsTr("Search this folder and below"), [["/"]]],
             [qsTr("Search by extension, alone or after a name"), [["/", "~ext:jpg,png"]]],
             [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]

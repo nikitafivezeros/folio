@@ -67,6 +67,13 @@ Rectangle {
         if (backend.folder.query.length > 0 || searchDelay.running) {
             searchField.text += text
             searchDelay.restart()
+        } else if (backend.folder.narrow.length > 0) {
+            // The first key filters this folder; a longer word searches the
+            // folder and everything below it, like /.
+            narrowing = false
+            searchField.text = backend.folder.narrow + text
+            backend.folder.narrow = ""
+            searchDelay.restart()
         } else {
             narrowing = true
             searchField.text = backend.folder.narrow + text
@@ -189,10 +196,19 @@ Rectangle {
             }
             // Narrowing needs nothing read, so it follows every key at once.
             onTextEdited: {
-                if (bar.narrowing)
-                    backend.folder.narrow = text
-                else
+                if (bar.narrowing) {
+                    // One key is a quick filter of this folder; a word
+                    // searches it and everything below, like /.
+                    if (text.length > 1) {
+                        bar.narrowing = false
+                        backend.folder.narrow = ""
+                        searchDelay.restart()
+                    } else {
+                        backend.folder.narrow = text
+                    }
+                } else {
                     searchDelay.restart()
+                }
             }
             onActiveFocusChanged: if (!activeFocus && backend.folder.narrow === "") bar.narrowing = false
             // No name holds a /, so typing one while narrowing searches

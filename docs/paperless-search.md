@@ -35,6 +35,11 @@ it through PATH (with an absolute fallback). It prints NUL-separated paths
 and exits 2 when there is no usable index, which makes Folio fall back to
 its name search.
 
+Typing over the folder still filters the current folder by name from the
+first key. A second key switches the same field to a search of this folder
+and everything below it, so typing a word in a subfolder's content finds it
+without remembering `/`. Pressing `/` starts that deeper search directly.
+
 ## What changed
 
 - `view.search` in a plugin manifest: `{ "command": ["./search"] }`.
