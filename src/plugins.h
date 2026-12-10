@@ -64,6 +64,9 @@ public:
         int limit = 6;
         bool view = false;
         QString viewTitle, viewLabel, viewIcon, viewEmpty;
+        // A view's own search: Folio runs it with the query in FOLIO_QUERY
+        // and lists the items it prints, instead of matching names itself.
+        QStringList viewSearch;
         QList<Action> actions;
         // The command giving rows for the details column, and the files and
         // folders it's run for.
@@ -148,6 +151,11 @@ public:
     // Runs an item's run command, the same way.
     void run(const QString &itemPath, const Done &done);
 
+    // Searches a plugin's view through its view.search command: the items
+    // printed replace the view's poll items until the query is cleared.
+    // Views without one keep Folio's own name search.
+    Q_INVOKABLE void search(const QString &path, const QString &query);
+
     // The item a plugin:<id>/<item> path names, if its plugin lists it.
     std::optional<Item> item(const QString &itemPath) const;
     // The name of the item whose mount is `folder`, for the path bar; empty
@@ -231,6 +239,16 @@ private:
     QList<Manifest> m_manifests;
     // The latest output of each plugin whose poll works.
     QHash<QString, Output> m_outputs;
+    // A view's search, by plugin: the query asked for, the one whose items
+    // are in `items` (empty while a newer query is still running), and a
+    // generation so an older answer is dropped.
+    struct Search {
+        QString query, done;
+        QList<Item> items;
+        quint64 generation = 0;
+        bool pending = false;
+    };
+    QHash<QString, Search> m_search;
     QSet<QString> m_polling;
     QSet<QString> m_failing, m_failingDetails;
     // What details commands printed, by plugin, path and modification time;

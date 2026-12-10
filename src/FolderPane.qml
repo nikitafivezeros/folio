@@ -156,6 +156,16 @@ FocusScope {
     readonly property bool inView: backend.path.startsWith("plugin:")
     readonly property bool fileKeys: keys && !inView
     Binding { target: backend.folder; property: "items"; value: (plugins.views[backend.path] || {}).items || [] }
+    Binding { target: backend.folder; property: "itemsAreSearch"; value: !!(plugins.views[backend.path] || {}).searched }
+    // A plugin's view may search through its own command instead of Folio
+    // matching the names it lists; the query goes to that command.
+    Connections {
+        target: backend.folder
+        function onQueryChanged() {
+            if (pane.inView)
+                plugins.search(backend.path, backend.folder.query)
+        }
+    }
     // In a file chooser, only the files that fit the app's filter.
     Binding { target: backend.folder; property: "filter"; value: chooser ? chooser.patterns : [] }
     function deleteSelected() {

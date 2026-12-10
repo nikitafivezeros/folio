@@ -40,6 +40,9 @@ class FolderModel : public QAbstractListModel, public QQmlParserStatus {
     Q_PROPERTY(QString narrow READ narrow WRITE setNarrow NOTIFY narrowChanged)
     // The items a plugin's view lists, as Plugins::views gives them.
     Q_PROPERTY(QVariantList items READ items WRITE setItems NOTIFY itemsChanged)
+    // True while those items are a view search's own results, already
+    // matched: they're listed as they are, not narrowed by name again.
+    Q_PROPERTY(bool itemsAreSearch READ itemsAreSearch WRITE setItemsAreSearch NOTIFY itemsAreSearchChanged)
     // A file chooser's filter: only files that fit it are listed (see fits()).
     Q_PROPERTY(QStringList filter READ filter WRITE setFilter NOTIFY filterChanged)
     // Whether folders here can be opened in place, as a tree (the list
@@ -113,6 +116,8 @@ public:
     Q_INVOKABLE static bool startsNarrowing(const QString &text);
     QVariantList items() const { return m_items; }
     void setItems(const QVariantList &items);
+    bool itemsAreSearch() const { return m_itemsAreSearch; }
+    void setItemsAreSearch(bool itemsAreSearch);
     QStringList filter() const { return m_filter; }
     void setFilter(const QStringList &filter);
 
@@ -196,7 +201,8 @@ public:
     // each an item of the "item" kind at plugin:<id>/<item id>. The ones
     // whose names contain `query` (ignoring case), or all of them.
     static bool isPluginView(const QString &path) { return path.startsWith("plugin:") && !path.contains('/'); }
-    static QVector<Entry> listItems(const QVariantList &items, const QString &query = {});
+    static QVector<Entry> listItems(const QVariantList &items, const QString &query = {},
+                                    bool alreadyMatched = false);
     // The trash is the home trash's files folder, and it lists every trash's:
     // what's deleted on another drive goes to that drive's own.
     static bool isTrash(const QString &path);
@@ -250,6 +256,7 @@ signals:
     void queryChanged();
     void narrowChanged();
     void itemsChanged();
+    void itemsAreSearchChanged();
     void filterChanged();
     void selectionChanged();
     void loaded();
@@ -306,6 +313,7 @@ private:
     // Everything listed, while `m_narrow` shows only part of it.
     QVector<Entry> m_listed;
     QVariantList m_items;
+    bool m_itemsAreSearch = false;
     QStringList m_filter;
     quint64 m_generation = 0;
     // The newest listing's generation, shared with the background listing,

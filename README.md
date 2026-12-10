@@ -9,7 +9,7 @@ Files (`folio`) is Omarchy's file manager. It's one quiet window that follows yo
 - **The sidebar** holds everything in your home folder, Folio-pinned folders, Recents, Trash with restore, your drives, and the machines on your tailnet, which open over SFTP.
 - **Right-click** (or Alt+Enter) to open with another app, rename, duplicate, compress, share by Dropbox link, Taildrop or LocalSend, and delete. Copy and paste work with other apps, and nothing is ever overwritten.
 - **Split** the window in two with Ctrl+Alt+N to move things between folders.
-- **Plugins** add sidebar sections, Share entries and views; Tailscale, Dropbox and LocalSend are plugins too. [docs/plugins.md](docs/plugins.md) shows how to write one.
+- **Plugins** add sidebar sections, Share entries and views; Tailscale, Dropbox and LocalSend are plugins too. [docs/plugins.md](docs/plugins.md) shows how to write one. This branch adds a view search hook for server-side search, with a Paperless plugin in `contrib/folio-paperless`; see [docs/paperless-search.md](docs/paperless-search.md).
 
 | Columns | Preview |
 | --- | --- |

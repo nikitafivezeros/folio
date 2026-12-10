@@ -1,0 +1,13 @@
+{
+  "folio": 1,
+  "requires": ["curl", "jq"],
+  "poll": { "command": ["./recent"], "every": 300 },
+  "section": { "title": "Paperless", "rows": "opened" },
+  "view": {
+    "title": "Paperless",
+    "label": "Documents",
+    "icon": "documents",
+    "empty": "No documents",
+    "search": { "command": ["./search"] }
+  }
+}

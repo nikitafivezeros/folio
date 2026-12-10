@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+url=$(cat "$dir/url")
+token=$(cat "$dir/token")
+curl -fsS --max-time 10 -H "Authorization: Token $token" \
+  "$url/api/documents/?page_size=50&ordering=-created" |
+jq -c -f "$dir/items.jq"

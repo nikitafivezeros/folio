@@ -265,6 +265,12 @@ std::optional<Plugins::Manifest> Plugins::parseManifest(const QByteArray &json, 
         m.viewLabel = view.value("label").toString(m.viewTitle);
         m.viewIcon = view.value("icon").toString("file");
         m.viewEmpty = view.value("empty").toString();
+        if (view.contains("search")) {
+            const auto command = commandOf(view.value("search").toObject().value("command"));
+            if (!command)
+                return fail("the view's search has no command");
+            m.viewSearch = *command;
+        }
     }
     // The rest of the items are found in the view.
     if (m.opened && !m.view)
@@ -575,6 +581,8 @@ void Plugins::apply(const QList<Manifest> &manifests) {
     for (const Manifest &m : std::as_const(m_manifests))
         before.insert(m.id, m);
     m_manifests = manifests;
+    // A search's items belong to the manifest that printed them.
+    m_search.clear();
 
     // Plugins that went away, or whose details command or scope changed,
     // drop their cached rows and in-flight waiters before detailsChanged().
@@ -673,6 +681,66 @@ void Plugins::poll(const QString &plugin) {
     }));
 }
 
+void Plugins::search(const QString &path, const QString &query) {
+    // Only a plugin's view itself searches; items under it don't.
+    if (!path.startsWith("plugin:") || path.contains('/'))
+        return;
+    const QString id = path.mid(7);
+    const Manifest *m = manifest(id);
+    if (!m || !m->view || m->viewSearch.isEmpty())
+        return;
+    Search &state = m_search[id];
+    if (query.isEmpty()) {
+        if (state.query.isEmpty() && state.done.isEmpty() && !state.pending)
+            return;
+        m_search.remove(id);
+        rebuild();
+        return;
+    }
+    // The same query already answered or on its way changes nothing.
+    if (state.query == query && (state.pending || state.done == query))
+        return;
+    state.query = query;
+    state.done.clear();
+    state.items.clear();
+    state.pending = true;
+    const quint64 generation = ++state.generation;
+    // The view keeps its poll items until the search answers.
+    rebuild();
+
+    const QString dir = m->dir;
+    const QStringList command = m->viewSearch;
+    auto *watcher = new QFutureWatcher<Run>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, id, query, generation, dir, command] {
+        watcher->deleteLater();
+        const Manifest *now = manifest(id);
+        if (!now || now->dir != dir || now->viewSearch != command)
+            return;
+        auto answer = m_search.find(id);
+        if (answer == m_search.end() || answer->generation != generation || answer->query != query)
+            return;
+        const Run run = watcher->result();
+        answer->pending = false;
+        const auto output = run.ok() ? parseOutput(run.out) : std::nullopt;
+        if (output) {
+            answer->items = output->items;
+            answer->done = query;
+        } else {
+            complain(id, "its search " + whyNot(run));
+            // An empty answer, so the view stops showing the poll items as
+            // if they were the search's.
+            answer->items.clear();
+            answer->done = query;
+        }
+        rebuild();
+    });
+    QProcessEnvironment environment = this->environment(*m);
+    environment.insert("FOLIO_QUERY", query);
+    watcher->setFuture(QtConcurrent::run(&m_pool, [plugin = *m, command, environment, stop = m_stop] {
+        return execute(plugin, command, environment, pollTimeout, stop.get());
+    }));
+}
+
 QString Plugins::icon(const Manifest &plugin, const QString &name) const {
     if (!name.endsWith(".svg"))
         return name.isEmpty() ? QStringLiteral("file") : name;
@@ -704,21 +772,38 @@ void Plugins::rebuild() {
     QVariantMap marks, views;
     for (const Manifest &m : std::as_const(m_manifests)) {
         const Output output = m_outputs.value(m.id);
-        QVariantList items;
+        QVariantList pollItems;
         for (const Item &item : output.items)
+            pollItems << itemMap(m, item);
+
+        // A view's own search replaces its poll items once it has answered
+        // the query; while it runs, the poll items stay and Folio narrows
+        // them by name.
+        QList<Item> shown = output.items;
+        bool searched = false;
+        if (!m.viewSearch.isEmpty()) {
+            const auto answer = m_search.constFind(m.id);
+            if (answer != m_search.cend() && !answer->query.isEmpty() && answer->done == answer->query) {
+                shown = answer->items;
+                searched = true;
+            }
+        }
+        QVariantList items;
+        for (const Item &item : shown)
             items << itemMap(m, item);
 
         if (m.view)
             views.insert("plugin:" + m.id, QVariantMap{{"title", text(m, m.viewTitle)},
                                                        {"empty", m.viewEmpty.isEmpty() ? QString() : text(m, m.viewEmpty)},
-                                                       {"items", items}});
+                                                       {"items", items},
+                                                       {"searched", searched}});
 
-        if (m.section && !items.isEmpty()) {
-            QVariantList rows = items;
+        if (m.section && !pollItems.isEmpty()) {
+            QVariantList rows = pollItems;
             if (m.opened) {
                 rows.clear();
                 for (const QString &id : opened(m.id)) {
-                    for (const QVariant &item : std::as_const(items))
+                    for (const QVariant &item : std::as_const(pollItems))
                         if (item.toMap().value("id") == id)
                             rows << item;
                     if (rows.size() == m.limit)
@@ -728,7 +813,7 @@ void Plugins::rebuild() {
             QVariant view;
             if (m.view)
                 view = QVariantMap{{"path", "plugin:" + m.id}, {"root", "plugin:" + m.id}, {"name", text(m, m.viewLabel)},
-                                   {"icon", icon(m, m.viewIcon)}, {"count", items.size()}};
+                                   {"icon", icon(m, m.viewIcon)}, {"count", pollItems.size()}};
             sections << QVariantMap{{"id", m.id}, {"title", text(m, m.sectionTitle)}, {"rows", rows}, {"view", view}};
         }
 
@@ -754,6 +839,12 @@ std::optional<Plugins::Item> Plugins::item(const QString &itemPath) const {
     for (const Item &item : m_outputs.value(plugin).items)
         if (item.id == id)
             return item;
+    // An item the view's search found isn't in the poll's output.
+    const auto answer = m_search.constFind(plugin);
+    if (answer != m_search.cend())
+        for (const Item &item : answer->items)
+            if (item.id == id)
+                return item;
     return {};
 }
 

@@ -397,6 +397,27 @@ details. / searches their names. ⏎, a double
 click or Open in the right-click menu opens one; there's nothing to copy,
 rename, pin or preview in a view, so those are left out.
 
+### A view's own search
+
+A view whose items live somewhere Folio can't read — a document server,
+say — can search them itself instead of letting Folio match the names of
+the items it last listed:
+
+```json
+"view": { "title": "Paperless", "label": "Documents",
+          "search": { "command": ["./search"] } }
+```
+
+Folio runs the command with the query in `FOLIO_QUERY` (an empty query is
+not run), and the command prints the same `{"items": [...]}` object a poll
+does. While it runs, the view keeps the poll's items and Folio narrows
+those by name as usual; when the answer arrives, Folio lists the items as
+they are, so the server can return a document whose name doesn't contain
+the query because its text does. Clearing the search shows the poll's
+items again. The command has a poll's ten-second limit and trust rules;
+one that fails leaves the view empty for that query and says why on
+standard error.
+
 ## Opening an item
 
 An item's `open` is one of:

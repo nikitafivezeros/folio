@@ -351,6 +351,17 @@ void FolderModel::setItems(const QVariantList &items) {
         reload();
 }
 
+void FolderModel::setItemsAreSearch(bool itemsAreSearch) {
+    if (itemsAreSearch == m_itemsAreSearch)
+        return;
+    m_itemsAreSearch = itemsAreSearch;
+    emit itemsAreSearchChanged();
+    // The view's items are already the search's matches: list them as they
+    // are, without narrowing them by name again.
+    if (!m_parsing && isPluginView(m_path))
+        reload();
+}
+
 void FolderModel::setFilter(const QStringList &filter) {
     if (filter == m_filter)
         return;
@@ -1596,13 +1607,13 @@ QVector<FolderModel::Entry> FolderModel::listRecent(const QString &xbel, bool sh
     return entries;
 }
 
-QVector<FolderModel::Entry> FolderModel::listItems(const QVariantList &items, const QString &query) {
+QVector<FolderModel::Entry> FolderModel::listItems(const QVariantList &items, const QString &query, bool alreadyMatched) {
     QVector<Entry> entries;
     for (const QVariant &item : items) {
         const QVariantMap map = item.toMap();
         Entry e;
         e.name = map.value("name").toString();
-        if (!e.name.contains(query, Qt::CaseInsensitive))
+        if (!alreadyMatched && !e.name.contains(query, Qt::CaseInsensitive))
             continue;
         e.path = map.value("path").toString();
         e.kind = QStringLiteral("item");
@@ -1962,6 +1973,7 @@ void FolderModel::reload() {
     const QString query = m_query;
     const QLocale locale;
     const QVariantList items = m_items;
+    const bool itemsAreSearch = m_itemsAreSearch;
     const QStringList filter = m_filter;
     const QStringList expanded = expandable() ? QStringList(m_expanded.begin(), m_expanded.end()) : QStringList();
     // A search of a folder shows its matches as they're found.
@@ -2008,13 +2020,13 @@ void FolderModel::reload() {
         countFolders(generation, std::exchange(m_recountAll, false));
     });
     const QString recentXbel = path == recentPath() ? recentFile() : QString();
-    watcher->setFuture(QtConcurrent::run(&FolderModel::listingPool(), [path, recentXbel, showHidden, sort, foldersFirst, query, items, filter, expanded, latest, generation, locale] {
+    watcher->setFuture(QtConcurrent::run(&FolderModel::listingPool(), [path, recentXbel, showHidden, sort, foldersFirst, query, items, itemsAreSearch, filter, expanded, latest, generation, locale] {
         QString error;
         const auto overtaken = [&] { return *latest != generation; };
         // Finding the drives' trash looks over every mount, so it's done here,
         // off the window's thread.
         const QStringList trashDirs = isTrash(path) ? FileOps::trashDirs() : QStringList();
-        auto entries = isPluginView(path) ? listItems(items, query)
+        auto entries = isPluginView(path) ? listItems(items, query, itemsAreSearch)
                      : isTrash(path) ? listTrash(trashDirs, query, showHidden, sort, overtaken, 1000, locale, filter, foldersFirst)
                      : path == recentPath() ? listRecent(recentXbel, showHidden, 200, overtaken)
                      : list(path, showHidden, sort, &error, overtaken, locale, foldersFirst);

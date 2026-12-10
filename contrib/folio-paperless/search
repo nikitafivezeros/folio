@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+query=${FOLIO_QUERY:-}
+if [ -z "$query" ]; then
+  printf '{"items":[]}\n'
+  exit 0
+fi
+url=$(cat "$dir/url")
+token=$(cat "$dir/token")
+curl -fsS --max-time 10 -G -H "Authorization: Token $token" \
+  --data-urlencode "query=$query" --data-urlencode "page_size=50" \
+  "$url/api/documents/" |
+jq -c -f "$dir/items.jq"
